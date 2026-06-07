@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仪器漂移预警报告 - [[INSTRUMENT_ID]] / [[TEST_ITEM]]</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #eee;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        header {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 24px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle {
+            color: #888;
+            font-size: 14px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .stat-card .label {
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .stat-card .value {
+            font-size: 32px;
+            font-weight: 700;
+            margin-top: 8px;
+        }
+        .stat-card .value.normal { color: #00ff88; }
+        .stat-card .value.warning { color: #ffaa00; }
+        .stat-card .value.critical { color: #ff4444; }
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+        @media (max-width: 900px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .chart-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            color: #00d4ff;
+        }
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+        }
+        .alerts-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            color: #ffaa00;
+        }
+        .alert-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .alert-table th {
+            text-align: left;
+            padding: 12px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #00d4ff;
+            font-weight: 600;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .alert-table td {
+            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .alert-table tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .badge.normal { background: rgba(0, 255, 136, 0.2); color: #00ff88; }
+        .badge.warning { background: rgba(255, 170, 0, 0.2); color: #ffaa00; }
+        .badge.critical { background: rgba(255, 68, 68, 0.2); color: #ff4444; }
+        .prediction-card {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        .prediction-card h4 {
+            color: #00d4ff;
+            margin-bottom: 12px;
+        }
+        .prediction-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+        }
+        .prediction-item .pred-label {
+            font-size: 11px;
+            color: #666;
+            text-transform: uppercase;
+        }
+        .prediction-item .pred-value {
+            font-size: 18px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #555;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>[[INSTRUMENT_ID]] / [[TEST_ITEM]]</h1>
+            <p class="subtitle">生成时间: [[GENERATED_AT]] | 分析方法: [[METHOD]]</p>
+        </header>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">基线均值</div>
+                <div class="value">[[BASELINE_MEAN]]</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">基线标准差</div>
+                <div class="value">[[BASELINE_STD]]</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">总数据点</div>
+                <div class="value">[[TOTAL_POINTS]]</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">预警数量</div>
+                <div class="value [[ALERT_CLASS]]">[[ALERT_COUNT]]</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-container">
+                <div class="chart-title">原始数据时序图</div>
+                <div class="chart-wrapper">
+                    <canvas id="valuesChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">[[METHOD_NAME]] 控制图</div>
+                <div class="chart-wrapper">
+                    <canvas id="controlChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="alerts-section">
+            <h3 class="section-title">预警详情</h3>
+            <table class="alert-table">
+                <thead>
+                    <tr>
+                        <th>预警级别</th>
+                        <th>漂移量</th>
+                        <th>数据点索引</th>
+                        <th>时间</th>
+                        <th>说明</th>
+                    </tr>
+                </thead>
+                <tbody id="alertsTableBody">
+                </tbody>
+            </table>
+
+            <div id="predictionSection" class="prediction-card" style="display:none;">
+                <h4>维护窗口预测</h4>
+                <div class="prediction-grid">
+                    <div class="prediction-item">
+                        <div class="pred-label">漂移速度</div>
+                        <div class="pred-value">[[DRIFT_VELOCITY]]</div>
+                    </div>
+                    <div class="prediction-item">
+                        <div class="pred-label">预计超限时间</div>
+                        <div class="pred-value">[[PREDICTED_TIME]]</div>
+                    </div>
+                    <div class="prediction-item">
+                        <div class="pred-label">维护窗口(天)</div>
+                        <div class="pred-value">[[MAINTENANCE_WINDOW]]</div>
+                    </div>
+                    <div class="prediction-item">
+                        <div class="pred-label">置信度</div>
+                        <div class="pred-value">[[CONFIDENCE]]</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            仪器漂移预警引擎 | 数据仅本地处理
+        </footer>
+    </div>
+
+    <script>
+    // 嵌入数据
+    const analysisData = [[JSON_DATA]];
+
+    function initCharts() {
+        // Values Chart
+        const valuesCtx = document.getElementById('valuesChart').getContext('2d');
+        const alertIndices = analysisData.alerts.map(a => a.detected_at_idx);
+
+        new Chart(valuesCtx, {
+            type: 'line',
+            data: {
+                labels: analysisData.timestamps,
+                datasets: [{
+                    label: '结果值',
+                    data: analysisData.values,
+                    borderColor: '#00d4ff',
+                    backgroundColor: 'rgba(0, 212, 255, 0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: analysisData.values.map((_, i) =>
+                        alertIndices.includes(i) ? 6 : 2
+                    ),
+                    pointBackgroundColor: analysisData.values.map((_, i) =>
+                        alertIndices.includes(i) ? '#ff4444' : '#00d4ff'
+                    )
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#666', maxTicksLimit: 10 },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y: {
+                        ticks: { color: '#666' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+
+        // Control Chart (CUSUM or EWMA)
+        const controlCtx = document.getElementById('controlChart').getContext('2d');
+        const controlData = analysisData.method === 'cusum' ? analysisData.cusum_values : analysisData.ewma_values;
+        const controlUpperLimit = analysisData.config.upper_limit;
+        const controlLowerLimit = analysisData.config.lower_limit;
+
+        new Chart(controlCtx, {
+            type: 'line',
+            data: {
+                labels: analysisData.timestamps,
+                datasets: [
+                    {
+                        label: analysisData.method === 'cusum' ? 'CUSUM' : 'EWMA',
+                        data: controlData,
+                        borderColor: '#7b2cbf',
+                        backgroundColor: 'rgba(123, 44, 191, 0.1)',
+                        fill: false,
+                        tension: 0.3
+                    },
+                    {
+                        label: '控制上限',
+                        data: Array(controlData.length).fill(controlUpperLimit),
+                        borderColor: '#ff4444',
+                        borderDash: [5, 5],
+                        borderWidth: 1,
+                        pointRadius: 0,
+                        fill: false
+                    },
+                    {
+                        label: '控制下限',
+                        data: Array(controlData.length).fill(controlLowerLimit),
+                        borderColor: '#ff4444',
+                        borderDash: [5, 5],
+                        borderWidth: 1,
+                        pointRadius: 0,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: true, labels: { color: '#888' } }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#666', maxTicksLimit: 10 },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    },
+                    y: {
+                        ticks: { color: '#666' },
+                        grid: { color: 'rgba(255,255,255,0.05)' }
+                    }
+                }
+            }
+        });
+
+        // Populate alerts table
+        const tbody = document.getElementById('alertsTableBody');
+        if (analysisData.alerts.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#888;">无预警</td></tr>';
+        } else {
+            analysisData.alerts.forEach(alert => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><span class="badge ${alert.alert_level}">${alert.alert_level.toUpperCase()}</span></td>
+                    <td>${alert.drift_magnitude > 0 ? '+' : ''}${alert.drift_magnitude.toFixed(4)}</td>
+                    <td>${alert.detected_at_idx}</td>
+                    <td>${alert.detected_at_time}</td>
+                    <td>${alert.message || '-'}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // Show prediction if available
+        if (analysisData.predictions && analysisData.predictions.length > 0) {
+            const pred = analysisData.predictions[0];
+            document.getElementById('predictionSection').style.display = 'block';
+            document.getElementById('predictionSection').querySelector('.pred-value').textContent =
+                pred.drift_velocity > 0 ? '+' + pred.drift_velocity.toFixed(4) : pred.drift_velocity.toFixed(4);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', initCharts);
+    </script>
+</body>
+</html>
